@@ -41,7 +41,7 @@ class FirebaseAuthRepo extends AuthRepo {
       //no logged in user
       if (user == null) return null;
 
-      return AppUser(uid: user.uid, email: user.email!);
+      return AppUser(uid: user.uid, email: user.email, phone: user.phoneNumber);
     } catch (e) {
       throw Exception('Failed to get current user: $e');
     }

@@ -6,9 +6,9 @@ import {
   Delete,
   Body,
   Param,
-  HttpException,
-  HttpStatus,
+  ParseIntPipe,
 } from '@nestjs/common';
+import { CurrentUserId } from '../../auth/current-user.decorator';
 import { CreateSubscriptionUseCase } from '../application/create-subscription.usecase';
 import { GetSubscriptionUseCase } from '../application/get-subscription.usecase';
 import { UpdateSubscriptionUseCase } from '../application/update-subscription.usecase';
@@ -27,55 +27,74 @@ export class SubscriptionController {
   ) {}
 
   @Post()
-  async createSubscription(@Body() dto: CreateSubscriptionDto): Promise<SubscriptionResponseDto> {
-    try {
-      const subscription = await this.createSubscriptionUseCase.execute(dto);
-      return new SubscriptionResponseDto(subscription);
-    } catch (error: any) {
-      throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-    }
+  async createSubscription(
+    @CurrentUserId() userId: number,
+    @Body() dto: CreateSubscriptionDto,
+  ): Promise<SubscriptionResponseDto> {
+    const subscription = await this.createSubscriptionUseCase.execute(
+      {
+        groupId: dto.groupId,
+        name: dto.name,
+        description: dto.description,
+        amountCents: dto.amountCents,
+        schedule: dto.schedule,
+        graceHours: dto.graceHours,
+        startDate: new Date(dto.startDate),
+      },
+      userId,
+    );
+    return new SubscriptionResponseDto(subscription);
   }
 
-  @Get()
-  async getAllSubscriptions(): Promise<SubscriptionResponseDto[]> {
-    try {
-      const subscriptions = await this.getSubscriptionUseCase.executeAll();
-      return subscriptions.map((s) => new SubscriptionResponseDto(s));
-    } catch (error: any) {
-      throw new HttpException(error.message, HttpStatus.INTERNAL_SERVER_ERROR);
-    }
+  @Get('mine')
+  async getMySubscriptions(
+    @CurrentUserId() userId: number,
+  ): Promise<SubscriptionResponseDto[]> {
+    const subscriptions =
+      await this.getSubscriptionUseCase.executeForUser(userId);
+    return subscriptions.map((s) => new SubscriptionResponseDto(s));
+  }
+
+  @Get('group/:groupId')
+  async getGroupSubscriptions(
+    @CurrentUserId() userId: number,
+    @Param('groupId', ParseIntPipe) groupId: number,
+  ): Promise<SubscriptionResponseDto[]> {
+    const subscriptions = await this.getSubscriptionUseCase.executeByGroupId(
+      groupId,
+      userId,
+    );
+    return subscriptions.map((s) => new SubscriptionResponseDto(s));
   }
 
   @Get(':id')
-  async getSubscription(@Param('id') id: number): Promise<SubscriptionResponseDto> {
-    try {
-      const subscription = await this.getSubscriptionUseCase.execute(id);
-      return new SubscriptionResponseDto(subscription);
-    } catch (error: any) {
-      throw new HttpException(error.message, HttpStatus.NOT_FOUND);
-    }
+  async getSubscription(
+    @CurrentUserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<SubscriptionResponseDto> {
+    const subscription = await this.getSubscriptionUseCase.execute(id, userId);
+    return new SubscriptionResponseDto(subscription);
   }
 
   @Patch(':id')
   async updateSubscription(
-    @Param('id') id: number,
+    @CurrentUserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateSubscriptionDto,
   ): Promise<SubscriptionResponseDto> {
-    try {
-      const subscription = await this.updateSubscriptionUseCase.execute({ id, ...dto });
-      return new SubscriptionResponseDto(subscription);
-    } catch (error: any) {
-      throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-    }
+    const subscription = await this.updateSubscriptionUseCase.execute(
+      { id, ...dto },
+      userId,
+    );
+    return new SubscriptionResponseDto(subscription);
   }
 
   @Delete(':id')
-  async deleteSubscription(@Param('id') id: number): Promise<{ success: boolean }> {
-    try {
-      await this.deleteSubscriptionUseCase.execute(id);
-      return { success: true };
-    } catch (error: any) {
-      throw new HttpException(error.message, HttpStatus.NOT_FOUND);
-    }
+  async deleteSubscription(
+    @CurrentUserId() userId: number,
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ success: boolean }> {
+    await this.deleteSubscriptionUseCase.execute(id, userId);
+    return { success: true };
   }
 }
